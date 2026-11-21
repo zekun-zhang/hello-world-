@@ -8,6 +8,9 @@ set :bind, '0.0.0.0'
 # In-memory todo store
 $todos = []
 $next_id = 1
+$id_mutex = Mutex.new
+
+MAX_TODO_LENGTH = 500
 
 # Pages
 get '/' do
@@ -28,10 +31,26 @@ get '/api/todos' do
 end
 
 post '/api/todos' do
-  data = JSON.parse(request.body.read)
-  todo = { id: $next_id, text: data['text'], done: false, created_at: Time.now.to_s }
-  $next_id += 1
-  $todos << todo
+  begin
+    data = JSON.parse(request.body.read)
+  rescue JSON::ParserError
+    halt 400, { 'Content-Type' => 'application/json' }, json(error: 'Invalid JSON')
+  end
+
+  text = data['text']
+  halt 422, { 'Content-Type' => 'application/json' }, json(error: 'text is required') unless text.is_a?(String)
+  text = text.strip
+  halt 422, { 'Content-Type' => 'application/json' }, json(error: 'text cannot be empty') if text.empty?
+  halt 422, { 'Content-Type' => 'application/json' }, json(error: "text is too long (max #{MAX_TODO_LENGTH} characters)") if text.length > MAX_TODO_LENGTH
+
+  todo = $id_mutex.synchronize do
+    id = $next_id
+    $next_id += 1
+    t = { id: id, text: text, done: false, created_at: Time.now.to_s }
+    $todos << t
+    t
+  end
+  status 201
   json todo
 end
 
@@ -43,7 +62,9 @@ patch '/api/todos/:id' do
 end
 
 delete '/api/todos/:id' do
+  original_size = $todos.size
   $todos.reject! { |t| t[:id] == params[:id].to_i }
+  halt 404, json(error: 'Not found') if $todos.size == original_size
   json success: true
 end
 
