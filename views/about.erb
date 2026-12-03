@@ -46,8 +46,8 @@
   fetch('/api/stats')
     .then(r => r.json())
     .then(data => {
-      const el = document.getElementById('server-info');
-      el.innerHTML = '';
+      const container = document.getElementById('server-info');
+      container.textContent = '';
       [
         ['Ruby', data.ruby_version],
         ['Server Time', data.server_time],
@@ -55,11 +55,11 @@
         ['Todos Completed', data.done]
       ].forEach(([label, value]) => {
         const p = document.createElement('p');
-        const strong = document.createElement('strong');
-        strong.textContent = label + ':';
-        p.appendChild(strong);
-        p.appendChild(document.createTextNode(' ' + value));
-        el.appendChild(p);
+        const b = document.createElement('strong');
+        b.textContent = label + ': ';
+        p.appendChild(b);
+        p.appendChild(document.createTextNode(String(value)));
+        container.appendChild(p);
       });
     });
 </script>
