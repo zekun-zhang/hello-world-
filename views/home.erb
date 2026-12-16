@@ -17,7 +17,7 @@
     <div class="stat-label">Pending</div>
   </div>
   <div class="stat">
-    <div class="stat-value" id="stat-ruby">-</div>
+    <div class="stat-value" id="stat-ruby"><%= RUBY_VERSION %></div>
     <div class="stat-label">Ruby Version</div>
   </div>
 </div>
@@ -74,7 +74,6 @@
       document.getElementById('stat-total').textContent = data.total;
       document.getElementById('stat-done').textContent = data.done;
       document.getElementById('stat-pending').textContent = data.pending;
-      document.getElementById('stat-ruby').textContent = data.ruby_version;
     } catch(e) {}
   }
 
