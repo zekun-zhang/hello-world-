@@ -46,11 +46,15 @@
   fetch('/api/stats')
     .then(r => r.json())
     .then(data => {
-      document.getElementById('server-info').innerHTML = `
-        <p><strong>Ruby:</strong> ${data.ruby_version}</p>
-        <p><strong>Server Time:</strong> ${data.server_time}</p>
-        <p><strong>Todos Created:</strong> ${data.total}</p>
-        <p><strong>Todos Completed:</strong> ${data.done}</p>
-      `;
+      const el = document.getElementById('server-info');
+      el.textContent = '';
+      [['Ruby', data.ruby_version], ['Server Time', data.server_time],
+       ['Todos Created', data.total], ['Todos Completed', data.done]].forEach(([k, v]) => {
+        const p = document.createElement('p');
+        const b = document.createElement('strong');
+        b.textContent = k + ':';
+        p.append(b, ' ' + v);
+        el.appendChild(p);
+      });
     });
 </script>
