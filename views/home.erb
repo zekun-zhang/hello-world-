@@ -99,7 +99,7 @@
       li.className = 'todo-item' + (todo.done ? ' done' : '');
       li.innerHTML = `
         <div class="todo-check" onclick="toggleTodo(${todo.id})">${todo.done ? '&#10003;' : ''}</div>
-        <span class="todo-text">${escapeHtml(todo.text)}</span>
+        <span class="todo-text">${escapeHtml(String(todo.text))}</span>
         <button class="btn btn-danger" onclick="deleteTodo(${todo.id})">Delete</button>
       `;
       list.appendChild(li);
@@ -116,12 +116,21 @@
     const input = document.getElementById('todo-input');
     const text = input.value.trim();
     if (!text) return;
-    await fetch('/api/todos', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text })
-    });
-    input.value = '';
+    try {
+      const res = await fetch('/api/todos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'Could not add todo');
+        return;
+      }
+      input.value = '';
+    } catch (e) {
+      alert('Network error: could not add todo');
+    }
     loadTodos();
   }
 
