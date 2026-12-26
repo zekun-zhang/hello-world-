@@ -27,11 +27,34 @@ get '/api/todos' do
   json $todos
 end
 
+MAX_TODO_LENGTH = 500
+MAX_BODY_BYTES = 10_000
+TODO_LOCK = Mutex.new
+
 post '/api/todos' do
-  data = JSON.parse(request.body.read)
-  todo = { id: $next_id, text: data['text'], done: false, created_at: Time.now.to_s }
-  $next_id += 1
-  $todos << todo
+  body = request.body.read(MAX_BODY_BYTES + 1).to_s
+  halt 413, json(error: 'Request body too large') if body.bytesize > MAX_BODY_BYTES
+
+  data = begin
+    JSON.parse(body)
+  rescue JSON::ParserError
+    halt 400, json(error: 'Invalid JSON')
+  end
+  halt 400, json(error: 'Expected a JSON object') unless data.is_a?(Hash)
+
+  text = data['text']
+  halt 400, json(error: 'text must be a string') unless text.is_a?(String)
+  text = text.strip
+  halt 400, json(error: 'text must not be empty') if text.empty?
+  halt 400, json(error: "text must be at most #{MAX_TODO_LENGTH} characters") if text.length > MAX_TODO_LENGTH
+
+  todo = TODO_LOCK.synchronize do
+    t = { id: $next_id, text: text, done: false, created_at: Time.now.to_s }
+    $next_id += 1
+    $todos << t
+    t
+  end
+  status 201
   json todo
 end
 
@@ -43,7 +66,8 @@ patch '/api/todos/:id' do
 end
 
 delete '/api/todos/:id' do
-  $todos.reject! { |t| t[:id] == params[:id].to_i }
+  removed = TODO_LOCK.synchronize { $todos.reject! { |t| t[:id] == params[:id].to_i } }
+  halt 404, json(error: 'Not found') unless removed
   json success: true
 end
 
