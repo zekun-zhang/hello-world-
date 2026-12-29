@@ -3,11 +3,16 @@ require 'sinatra/json'
 require 'json'
 
 set :port, 8080
-set :bind, '0.0.0.0'
+set :bind, ENV.fetch('BIND', '0.0.0.0')
+
+MAX_TODO_LENGTH = 500
+MAX_TODOS = 1000
+MAX_BODY_BYTES = 10_000
 
 # In-memory todo store
 $todos = []
 $next_id = 1
+TODO_LOCK = Mutex.new
 
 # Pages
 get '/' do
@@ -28,22 +33,46 @@ get '/api/todos' do
 end
 
 post '/api/todos' do
-  data = JSON.parse(request.body.read)
-  todo = { id: $next_id, text: data['text'], done: false, created_at: Time.now.to_s }
-  $next_id += 1
-  $todos << todo
+  raw = request.body.read(MAX_BODY_BYTES + 1).to_s
+  halt 413, json(error: 'Request too large') if raw.bytesize > MAX_BODY_BYTES
+
+  data = begin
+    JSON.parse(raw)
+  rescue JSON::ParserError
+    halt 400, json(error: 'Invalid JSON')
+  end
+  halt 400, json(error: 'Body must be a JSON object') unless data.is_a?(Hash)
+
+  text = data['text']
+  halt 400, json(error: 'text must be a string') unless text.is_a?(String)
+  text = text.strip
+  halt 400, json(error: 'text is required') if text.empty?
+  halt 400, json(error: "text must be at most #{MAX_TODO_LENGTH} characters") if text.length > MAX_TODO_LENGTH
+
+  todo = TODO_LOCK.synchronize do
+    halt 422, json(error: 'Todo limit reached') if $todos.size >= MAX_TODOS
+    t = { id: $next_id, text: text, done: false, created_at: Time.now.to_s }
+    $next_id += 1
+    $todos << t
+    t
+  end
+  status 201
   json todo
 end
 
 patch '/api/todos/:id' do
-  todo = $todos.find { |t| t[:id] == params[:id].to_i }
+  todo = TODO_LOCK.synchronize do
+    t = $todos.find { |x| x[:id] == params[:id].to_i }
+    t[:done] = !t[:done] if t
+    t
+  end
   halt 404, json(error: 'Not found') unless todo
-  todo[:done] = !todo[:done]
   json todo
 end
 
 delete '/api/todos/:id' do
-  $todos.reject! { |t| t[:id] == params[:id].to_i }
+  removed = TODO_LOCK.synchronize { $todos.reject! { |t| t[:id] == params[:id].to_i } }
+  halt 404, json(error: 'Not found') unless removed
   json success: true
 end
 
